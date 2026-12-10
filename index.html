@@ -60,18 +60,23 @@
 
 <div id="lobby" class="panel-wrap hidden">
   <div class="panel">
-    <h2 id="lobby-title">Games on your network</h2>
+    <h2 id="lobby-title">Play with people at home</h2>
     <p id="lobby-status" class="sub">Connecting…</p>
+    <div id="host-code" class="hidden">
+      <span>Game code</span><b id="host-code-n">----</b>
+      <small>Friends tap “Play with people at home” and type this code</small>
+    </div>
     <div id="room-list"></div>
     <div id="lobby-players" class="hidden"></div>
+    <div id="join-box">
+      <label class="field">Have a game code?
+        <div class="row"><input id="code" maxlength="6" placeholder="e.g. K7QF" autocapitalize="characters" autocomplete="off" spellcheck="false" inputmode="text"><button id="btn-code">Join</button></div>
+      </label>
+    </div>
     <div class="row">
       <button id="btn-host" class="big">Host a game</button>
       <button id="btn-start" class="big hidden">Start race</button>
     </div>
-    <details id="code-box"><summary>Not showing up? Use a room code</summary>
-      <p class="tiny">Everyone types the same word here, then one person hosts.</p>
-      <div class="row"><input id="code" maxlength="16" placeholder="e.g. PENGUIN"><button id="btn-code">Use code</button></div>
-    </details>
     <button id="btn-lobby-back" class="link">← Back</button>
   </div>
 </div>
@@ -96,8 +101,9 @@
 if ('serviceWorker' in navigator && location.protocol !== 'file:') {
   navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => reg.update()).catch(() => {});
   let reloaded = false;
+  const hadController = !!navigator.serviceWorker.controller;   // first visit: nothing to update from
   navigator.serviceWorker.addEventListener('controllerchange', () => {
-    if (reloaded || !navigator.serviceWorker.controller) return;
+    if (reloaded || !hadController) return;
     reloaded = true;
     if (!window.__skxRacing) location.reload();   // never interrupt a race; the next load picks it up
   });

@@ -69,3 +69,8 @@ table#res-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-si
 #toast { position: fixed; left: 50%; bottom: 30%; transform: translateX(-50%); background: var(--glass); padding: 10px 16px; border-radius: 12px; opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; }
 #toast.show { opacity: 1; }
 @media (max-height: 500px) { #hint { display: none; } #countdown { top: 22%; } .panel { padding: 14px; } h1 { font-size: 28px; } .logo { width: 52px; height: 52px; } }
+#host-code { text-align: center; margin: 6px 0 10px; padding: 12px; border-radius: 16px; background: rgba(31,111,224,.25); border: 1px solid rgba(120,170,255,.4); }
+#host-code span { display: block; font-size: 13px; letter-spacing: .1em; opacity: .85; text-transform: uppercase; }
+#host-code b { display: block; font: 900 46px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .18em; margin: 2px 0; }
+#host-code small { opacity: .75; }
+#code { text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }

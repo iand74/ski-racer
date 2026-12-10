@@ -19,12 +19,18 @@ Hold through the countdown for a faster start. Tuck on straights, carve into the
 
 ## Multiplayer at home
 
-GitHub Pages is static, so there's no game server. Games are found and relayed through a free public MQTT broker over secure WebSockets (EMQX, with HiveMQ and Mosquitto as fallbacks):
+GitHub Pages is static, so there's no game server. Games are relayed through free public MQTT brokers over
+secure WebSockets. Every player connects to **both** EMQX and HiveMQ and sends to each, so players still meet
+if one phone can't reach one of them.
 
-* Everyone on the same Wi-Fi shares a public IP. The game hashes it (the IP itself is never sent), so **only games on your network appear in the list**.
-* One person taps **Host a game**, and the others tap **Join**. Up to **4 players**; CPUs fill any empty places so it's always a 4-racer heat.
-* If a game doesn't appear (for example one phone is on mobile data), open *Use a room code* and have everyone type the same word.
-* Each player simulates their own skier and sends 15 updates a second. The host also runs the CPUs. Start times are synchronised to the host's clock.
+* One person taps **Play with people at home → Host a game** and gets a **4-character game code** (e.g. `K7QF`).
+* The others tap **Play with people at home** and either tap the game in the list or **type the code**.
+  The code works from any network.
+* The list shows games from people on the same Wi-Fi (grouped by a hash of the public IP, which is never sent).
+  iPhones using iCloud Private Relay or "Limit IP Address Tracking" can appear to be on a different network,
+  so the code is the dependable way in.
+* Up to **4 players**; CPUs fill any empty places so it's always a 4-racer heat. Each player simulates their
+  own skier and sends 15 updates a second; the host also runs the CPUs; start times sync to the host's clock.
 
 ## Updates
 

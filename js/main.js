@@ -11,7 +11,7 @@ import { loadSkierTemplate, SkierModel, RACER_COLORS } from './skier.js';
 import { Racer } from './racer.js';
 import { Input } from './input.js';
 import { Audio } from './audio.js';
-import { Net } from './net.js';
+import { Net, cleanCode } from './net.js';
 
 const $ = id => document.getElementById(id);
 const HEAT = 4;                 // ski cross heats are 4 racers; CPUs fill empty places
@@ -97,10 +97,12 @@ function initMenu() {
   $('btn-again').onclick = () => again();
   $('btn-menu').onclick = () => toMenu();
   $('btn-pause').onclick = () => { if (confirmLeave()) toMenu(); };
-  $('btn-lobby-back').onclick = () => { net.leave(); toMenu(); };
+  $('btn-lobby-back').onclick = () => { clearInterval(hostGame._t); net.leave(); toMenu(); };
   $('btn-host').onclick = () => hostGame();
   $('btn-start').onclick = () => hostStart();
-  $('btn-code').onclick = () => openLobby($('code').value);
+  $('btn-code').onclick = () => joinByCode($('code').value);
+  $('code').addEventListener('keydown', e => { if (e.key === 'Enter') joinByCode($('code').value); });
+  $('code').addEventListener('input', e => { e.target.value = cleanCode(e.target.value); });
 }
 function segment(id, key, cb) {
   const el = $(id);
@@ -189,21 +191,29 @@ function startSolo() {
 }
 
 // ------------------------------------------------------------------ multiplayer lobby
-async function openLobby(code) {
+async function openLobby() {
   show('lobby'); mode = 'lobby';
-  $('lobby-title').textContent = code ? `Room code: ${code.toUpperCase()}` : 'Games on your network';
-  $('lobby-status').textContent = 'Connecting…';
+  $('lobby-title').textContent = 'Play with people at home';
+  $('lobby-status').textContent = 'Connecting to the game relay…';
   $('room-list').innerHTML = ''; roomsSig = null; $('lobby-players').classList.add('hidden');
+  $('host-code').classList.add('hidden'); $('join-box').classList.remove('hidden');
   $('btn-host').classList.remove('hidden'); $('btn-start').classList.add('hidden');
-  try {
-    if (net.client && code) { net.client.end(true); net.client = null; }
-    await net.start(code);
-  } catch (e) { $('lobby-status').textContent = e.message; return; }
+  $('btn-host').disabled = true;
+  net.on('status', relayStatus);
+  try { await net.start(); }
+  catch (e) { $('lobby-status').textContent = e.message; $('btn-host').disabled = false; return; }
+  $('btn-host').disabled = false;
   net.on('rooms', renderRooms);
   net.watchRooms();
-  $('lobby-status').textContent = 'Looking for games… (everyone needs to be on the same Wi-Fi)';
+  relayStatus();
   renderRooms(net.roomList());
   clearInterval(openLobby._t); openLobby._t = setInterval(() => mode === 'lobby' && !net.room && renderRooms(net.roomList()), 2000);
+}
+function relayStatus() {
+  if (mode !== 'lobby' || net.room) return;
+  $('lobby-status').textContent = net.online
+    ? `Connected (${net.brokerNames}). Games hosted on your Wi-Fi appear below, or type a game code.`
+    : 'Reconnecting to the game relay…';
 }
 let roomsSig = '';
 function renderRooms(list) {
@@ -212,7 +222,7 @@ function renderRooms(list) {
   if (sig === roomsSig) return;          // only redraw when something changed (keeps Join buttons tappable)
   roomsSig = sig;
   const el = $('room-list'); el.innerHTML = '';
-  if (!list.length) { el.innerHTML = '<p class="tiny">No games yet. Host one, and the others will see it here.</p>'; return; }
+  if (!list.length) { el.innerHTML = '<p class="tiny">No games found on this Wi-Fi yet. If a friend is hosting, type the game code on their screen below.</p>'; return; }
   for (const r of list) {
     const d = document.createElement('div'); d.className = 'room';
     const full = (r.count || 1) >= MAX_PLAYERS;
@@ -234,21 +244,26 @@ function renderPlayers(players, hostView) {
   const cpus = HEAT - players.length;
   if (cpus > 0) { const d = document.createElement('div'); d.className = 'pl'; d.innerHTML = `<i style="background:#555"></i>+ ${cpus} CPU racer${cpus > 1 ? 's' : ''}`; el.appendChild(d); }
   $('room-list').innerHTML = ''; roomsSig = null;
-  $('lobby-status').textContent = hostView ? `You're hosting. Up to ${MAX_PLAYERS} players can join.` : 'Waiting for the host to start…';
+  $('lobby-status').textContent = hostView ? `Up to ${MAX_PLAYERS} players. Start when everyone's in.` : 'Joined! Waiting for the host to start…';
 }
 
 function hostGame() {
-  if (!net.client) return;
+  if (!net.online) { toast('Not connected to the game relay yet'); return; }
   const night = settings.time === 'night';
-  net.host({ name: myName(), night, count: 1 });
+  const code = net.host({ name: myName(), night, count: 1 });
   lobbyPlayers = [{ id: net.id, name: myName(), color: settings.color }];
   $('lobby-title').textContent = `Hosting · ${night ? '🌙 Night' : '☀︎ Day'}`;
+  $('host-code').classList.remove('hidden'); $('host-code-n').textContent = code;
+  $('join-box').classList.add('hidden');
   $('btn-host').classList.add('hidden'); $('btn-start').classList.remove('hidden');
+  clearInterval(hostGame._t); hostGame._t = setInterval(() => net.isHost && mode === 'lobby' && syncLobby(), 3000);
   renderPlayers(lobbyPlayers, true);
   net.on('join', d => {
-    if (lobbyPlayers.find(p => p.id === d.from)) return;
+    if (lobbyPlayers.find(p => p.id === d.from)) { syncLobby(); return; }
     if (lobbyPlayers.length >= MAX_PLAYERS || (race && !race.done)) { net.send('full', { to: d.from }); return; }
-    lobbyPlayers.push({ id: d.from, name: (d.name || 'Racer').slice(0, 14), color: d.color | 0 });
+    let color = (d.color | 0) % RACER_COLORS.length;            // give everyone a different suit colour
+    while (lobbyPlayers.some(p => p.color === color)) color = (color + 1) % RACER_COLORS.length;
+    lobbyPlayers.push({ id: d.from, name: (d.name || 'Racer').slice(0, 14), color });
     syncLobby(); toast(`${d.name} joined`);
   });
   net.on('leave', d => {
@@ -259,7 +274,7 @@ function hostGame() {
 }
 function syncLobby() {
   net.updateRoom({ count: lobbyPlayers.length });
-  net.send('lobby', { players: lobbyPlayers, night: settings.time === 'night' });
+  net.send('lobby', { players: lobbyPlayers, night: settings.time === 'night', host: myName() });
   if (mode === 'lobby') renderPlayers(lobbyPlayers, true);
 }
 function hostStart() {
@@ -271,19 +286,37 @@ function hostStart() {
   setupRace({ roster, night, startAt, clock: () => Date.now(), multiplayer: true, hostId: net.id });
 }
 
-async function joinGame(room) {
-  await net.join(room.id);
-  $('lobby-title').textContent = `${room.name}'s race`;
-  $('btn-host').classList.add('hidden');
-  net.send('join', { name: myName(), color: settings.color });
-  net.on('lobby', d => { if (mode === 'lobby' || mode === 'results') renderPlayers(d.players, false); });
-  net.on('full', d => { if (d.to === net.id) { toast('That race is full'); net.leave(); openLobby(); } });
+async function joinGame(room) { joinByCode(room.id, room.name); }
+function joinByCode(raw, hostName) {
+  const code = cleanCode(raw);
+  if (code.length < 4) { toast('Game codes are 4 letters or numbers'); return; }
+  if (!net.online) { toast('Not connected to the game relay yet'); return; }
+  net.join(code);
+  $('lobby-title').textContent = hostName ? `${hostName}'s race` : `Joining game ${code}…`;
+  $('lobby-status').textContent = 'Asking the host to let you in…';
+  $('btn-host').classList.add('hidden'); $('join-box').classList.add('hidden'); $('room-list').innerHTML = '';
+  let answered = false, tries = 0;
+  const ask = () => {
+    if (answered || net.room !== code) return;
+    if (tries++ >= 4) {
+      toast(`No game found with code ${code}`, 3000); net.leave(); openLobby(); return;
+    }
+    net.send('join', { name: myName(), color: settings.color });
+    setTimeout(ask, 2500);
+  };
+  setTimeout(ask, 400);
+  net.on('lobby', d => {
+    answered = true;
+    if (d.host) $('lobby-title').textContent = `${d.host}'s race · ${d.night ? '🌙 Night' : '☀︎ Day'}`;
+    if (mode === 'lobby' || mode === 'results') renderPlayers(d.players, false);
+  });
+  net.on('full', d => { if (d.to === net.id) { answered = true; toast('That race is full'); net.leave(); openLobby(); } });
   net.on('start', d => {
+    answered = true;
     setupRace({ roster: d.roster, night: d.night, startAt: d.startAt, clock: () => net.hostNow(), multiplayer: true, hostId: d.from });
   });
   net.on('s', onState);
   net.on('bye', () => { toast('The host ended the game'); net.leave(); toMenu(); });
-  renderPlayers([{ id: '?', name: room.name, color: 0 }], false);
 }
 
 // incoming racer snapshots (players send their own; the host also sends CPUs)

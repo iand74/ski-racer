@@ -119,7 +119,7 @@ export class Racer {
       const grip = 2.6 + this.crouch * 0.8;
       this.vlat += ad * dt; this.vlat *= Math.exp(-grip * dt);
       this.edge = Math.min(1, Math.abs(this.psi) * 1.8 + Math.abs(this.vlat) * 0.25) * Math.min(1, this.v / 10);
-      this.lean = THREE.MathUtils.lerp(this.lean, THREE.MathUtils.clamp(-(this.psi * this.v * 0.06) - ad * 0.03, -0.7, 0.7), dt * 6);
+      this.lean = THREE.MathUtils.lerp(this.lean, THREE.MathUtils.clamp(this.psi * this.v * 0.06 - ad * 0.03, -0.7, 0.7), dt * 6);
 
       const prevY = this.y;
       this.s += this.v * Math.cos(this.psi) * cosA * dt;

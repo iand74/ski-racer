@@ -438,10 +438,10 @@ export class SkierModel {
 
     // Spine: lean forward
     const fb = 0.32 + 0.55 * tuck + 0.15 * crouch + 0.2 * grab;
-    const spineDir = W(st.steer * 0.08, Math.cos(fb), Math.sin(fb));
+    const spineDir = W(-st.steer * 0.08, Math.cos(fb), Math.sin(fb));
     this.aim('Spine', 'Spine1', spineDir);
     this.aim('Spine1', 'Spine2', spineDir);
-    this.aim('Spine2', 'Neck', W(st.steer * 0.05, Math.cos(fb * 0.9), Math.sin(fb * 0.9)));
+    this.aim('Spine2', 'Neck', W(-st.steer * 0.05, Math.cos(fb * 0.9), Math.sin(fb * 0.9)));
     // Head: keep eyes on the track ahead
     const hb = Math.max(0, fb - 0.55);
     this.aim('Neck', 'Head', W(0, Math.cos(hb * 0.5), Math.sin(hb * 0.5)));

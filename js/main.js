@@ -96,7 +96,9 @@ function initMenu() {
   $('btn-mp').onclick = () => { audio.unlock(); openLobby(); };
   $('btn-again').onclick = () => again();
   $('btn-menu').onclick = () => toMenu();
-  $('btn-pause').onclick = () => { if (confirmLeave()) toMenu(); };
+  $('btn-pause').onclick = () => { if (!race || race.done) toMenu(); else $('leave').classList.remove('hidden'); };
+  $('btn-leave-yes').onclick = () => { $('leave').classList.add('hidden'); toMenu(); };
+  $('btn-leave-no').onclick = () => $('leave').classList.add('hidden');
   $('btn-lobby-back').onclick = () => { clearInterval(hostGame._t); net.leave(); toMenu(); };
   $('btn-host').onclick = () => hostGame();
   $('btn-start').onclick = () => hostStart();
@@ -111,7 +113,6 @@ function segment(id, key, cb) {
     b.onclick = () => { if (settings[key] === b.dataset.v) return; settings[key] = b.dataset.v; save(); [...el.children].forEach(x => x.classList.toggle('on', x === b)); cb(b.dataset.v); };
   });
 }
-const confirmLeave = () => !race || race.done || confirm('Leave this race?');
 function show(panel) {
   for (const p of ['menu', 'lobby', 'results']) $(p).classList.toggle('hidden', p !== panel);
   $('hud').classList.toggle('hidden', panel !== 'hud');
@@ -155,7 +156,7 @@ function setupRace({ roster, night, startAt, clock, multiplayer, hostId }) {
   models.clear();
   if (menuModel) { scene.remove(menuModel.root); menuModel = null; }
   const racers = roster.map(p => {
-    const isLocal = p.id === net.id || (!multiplayer && p.id === 'me');
+    const isLocal = p.id === net.id;
     const r = new Racer(course, {
       id: p.id, name: p.name, lane: p.lane, lanes: 6, cpu: p.cpu, skill: p.skill || 0.8,
       colorIndex: p.color, local: isLocal,
@@ -185,8 +186,8 @@ function setupRace({ roster, night, startAt, clock, multiplayer, hostId }) {
 }
 
 function startSolo() {
-  net.id = 'me';
-  const roster = makeRoster([{ id: 'me', name: myName(), color: settings.color }]);
+  // the solo racer uses this device's own random id (never a shared constant: that broke multiplayer)
+  const roster = makeRoster([{ id: net.id, name: myName(), color: settings.color }]);
   setupRace({ roster, night: settings.time === 'night', startAt: Date.now() + 4200, clock: () => Date.now(), multiplayer: false });
 }
 
@@ -571,6 +572,21 @@ async function checkVersion() {
   } catch { /* offline: the cached game still runs */ }
 }
 
+// ------------------------------------------------------------------ errors
+// If anything goes wrong, say so on screen (so it can be reported) instead of freezing.
+function fatal(msg) {
+  const el = $('fatal'); if (!el || !el.classList.contains('hidden')) return;
+  $('fatal-msg').textContent = String(msg).slice(0, 300);
+  el.classList.remove('hidden');
+  try { renderer.setAnimationLoop(null); } catch { }
+  try { if (race && race.multiplayer) net.leave(); } catch { }
+}
+// only errors from the game's own code are fatal; relay/network hiccups are retried quietly
+const ours = stack => /\/js\/(main|racer|skier|world|course|input|audio)\.js/.test(String(stack || ''));
+addEventListener('error', e => { if (ours(e.filename) || ours(e.error?.stack)) fatal(e.message); });
+addEventListener('unhandledrejection', e => { if (ours(e.reason?.stack)) fatal(e.reason.message); else console.warn(e.reason); });
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fatal('The graphics ran out of memory (WebGL context lost). Try Battery saver graphics.'); });
+
 // ------------------------------------------------------------------ boot
 async function boot() {
   const msg = $('loading-msg');
@@ -591,4 +607,4 @@ async function boot() {
 boot();
 
 // test hooks for headless screenshots
-window.__skx = { get race() { return race; }, models, updateCamera, placeModel, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };
+window.__skx = { get netId() { return net.id; }, get race() { return race; }, models, updateCamera, placeModel, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };

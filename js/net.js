@@ -50,6 +50,9 @@ export class Net {
     if (this.clients.length) { if (this.online) return; await this._waitOnline(8000); if (this.online) return; }
     if (!this.clients.length) BROKERS.forEach(url => this._open(url));
     await this._waitOnline(9000);
+    // give the second relay a moment too, so everyone shares at least one of them
+    const t0 = Date.now();
+    while (this.online && this.clients.some(c => !c.connected) && Date.now() - t0 < 2500) await new Promise(r => setTimeout(r, 100));
     if (!this.online) throw new Error(`Can't reach the game relay${this.lastError ? ' (' + this.lastError + ')' : ''}. Check the internet connection, then try again.`);
   }
   _waitOnline(ms) {

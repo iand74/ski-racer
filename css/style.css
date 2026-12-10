@@ -74,3 +74,5 @@ table#res-table { width: 100%; border-collapse: collapse; margin: 8px 0; font-si
 #host-code b { display: block; font: 900 46px/1.1 ui-monospace, Menlo, monospace; letter-spacing: .18em; margin: 2px 0; }
 #host-code small { opacity: .75; }
 #code { text-transform: uppercase; letter-spacing: .15em; font-weight: 800; }
+#leave, #fatal { z-index: 20; background: rgba(5,12,30,.55); }
+#fatal-msg { font-family: ui-monospace, Menlo, monospace; font-size: 13px; word-break: break-word; }

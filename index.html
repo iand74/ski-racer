@@ -92,6 +92,22 @@
   </div>
 </div>
 
+<div id="leave" class="panel-wrap hidden">
+  <div class="panel">
+    <h2>Leave this race?</h2>
+    <p class="sub">You'll go back to the menu.</p>
+    <div class="row"><button id="btn-leave-no" class="big">Keep racing</button><button id="btn-leave-yes" class="big alt">Leave</button></div>
+  </div>
+</div>
+
+<div id="fatal" class="panel-wrap hidden">
+  <div class="panel">
+    <h2>Something went wrong</h2>
+    <p class="sub" id="fatal-msg"></p>
+    <button class="big" onclick="location.reload()">Restart the game</button>
+  </div>
+</div>
+
 <div id="loading"><div class="spinner"></div><p id="loading-msg">Waxing skis…</p></div>
 <div id="toast"></div>
 

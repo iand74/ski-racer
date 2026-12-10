@@ -1,0 +1,94 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#0b1a3a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>Ski Racer · Ski Cross</title>
+<link rel="icon" type="image/png" sizes="32x32" href="icons/icon-32.png">
+<link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+<link rel="apple-touch-icon" href="icons/icon-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">
+{ "imports": { "three": "./vendor/three/three.module.js", "three/addons/": "./vendor/three/addons/" } }
+</script>
+</head>
+<body>
+<canvas id="c"></canvas>
+
+<!-- HUD -->
+<div id="hud" class="hidden">
+  <div id="hud-top">
+    <div id="time">0:00.00</div>
+    <div id="place"><span id="place-n">1st</span><span id="place-of">/ 4</span></div>
+  </div>
+  <div id="progress"><div id="progress-track"></div></div>
+  <div id="trick"></div>
+  <div id="countdown"></div>
+  <div id="hud-bottom">
+    <div id="speed"><span id="speed-n">0</span><small>km/h</small></div>
+    <div id="style"><small>STYLE</small> <span id="style-n">0</span> <span id="combo"></span></div>
+  </div>
+  <div id="hint">Drag ←→ to carve · Hold to tuck &amp; charge · Release to pop<br>In the air: double-tap = backflip · swipe = 360 · two fingers = grab</div>
+  <button id="btn-pause" class="icon-btn" aria-label="Leave race">✕</button>
+</div>
+
+<!-- MENUS -->
+<div id="menu" class="panel-wrap">
+  <div class="panel">
+    <img src="icons/icon.svg" class="logo" alt="">
+    <h1>SKI RACER</h1>
+    <p class="sub">Ski cross · 4-racer heats</p>
+    <label class="field">Your name <input id="name" maxlength="14" placeholder="Racer"></label>
+    <div class="field">Suit colour <div id="swatches"></div></div>
+    <div class="field">Conditions
+      <div class="seg" id="seg-time"><button data-v="day" class="on">☀︎ Day</button><button data-v="night">🌙 Night · floodlit</button></div>
+    </div>
+    <div class="field">Graphics
+      <div class="seg" id="seg-q"><button data-v="high">High</button><button data-v="low">Battery saver</button></div>
+    </div>
+    <button id="btn-solo" class="big">Race the CPU</button>
+    <button id="btn-mp" class="big alt">Play with people at home</button>
+    <p class="tiny">Keyboard: ←→ carve · Space/↓ tuck, release to pop · ↑ flip · ←→ in air spin · G grab</p>
+  </div>
+</div>
+
+<div id="lobby" class="panel-wrap hidden">
+  <div class="panel">
+    <h2 id="lobby-title">Games on your network</h2>
+    <p id="lobby-status" class="sub">Connecting…</p>
+    <div id="room-list"></div>
+    <div id="lobby-players" class="hidden"></div>
+    <div class="row">
+      <button id="btn-host" class="big">Host a game</button>
+      <button id="btn-start" class="big hidden">Start race</button>
+    </div>
+    <details id="code-box"><summary>Not showing up? Use a room code</summary>
+      <p class="tiny">Everyone types the same word here, then one person hosts.</p>
+      <div class="row"><input id="code" maxlength="16" placeholder="e.g. PENGUIN"><button id="btn-code">Use code</button></div>
+    </details>
+    <button id="btn-lobby-back" class="link">← Back</button>
+  </div>
+</div>
+
+<div id="results" class="panel-wrap hidden">
+  <div class="panel">
+    <h2 id="res-title">Results</h2>
+    <table id="res-table"></table>
+    <div class="row">
+      <button id="btn-again" class="big">Race again</button>
+      <button id="btn-menu" class="big alt">Menu</button>
+    </div>
+  </div>
+</div>
+
+<div id="loading"><div class="spinner"></div><p id="loading-msg">Waxing skis…</p></div>
+<div id="toast"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

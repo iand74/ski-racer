@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><title>mock</title>
+<style>html,body{margin:0;background:#000;overflow:hidden}canvas{display:block}</style>
+<script type="importmap">{"imports":{"three":"../vendor/three/three.module.js","three/addons/":"../vendor/three/addons/"}}</script>
+</head><body>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { Course } from './../js/course.js';
+import { World } from './../js/world.js';
+import { loadSkierTemplate, SkierModel, RACER_COLORS } from './../js/skier.js';
+
+const q = new URLSearchParams(location.search);
+const night = q.get('night') === '1', view = q.get('view') || 'chase', S = +(q.get('s') || 122);
+const W = innerWidth, H = innerHeight;
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(W, H); renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = night ? 1.0 : 0.95;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = night ? 0.15 : 0.6;
+const camera = new THREE.PerspectiveCamera(60, W / H, 0.1, 12000);
+const course = new Course();
+const t0 = performance.now();
+const world = new World(scene, course, { night });
+console.log('world ms', performance.now() - t0);
+await loadSkierTemplate('../models/Xbot.glb');
+const skiers = [];
+const lanes = [[S, -1.6, 0], [S - 4, 1.8, 1], [S - 9, -3.5, 2], [S - 12, 2.5, 3]];
+for (const [s, d, i] of lanes) {
+  const m = new SkierModel(RACER_COLORS[i], i + 1);
+  scene.add(m.root);
+  const p = course.toWorld(s, d);
+  m.root.position.copy(p);
+  const f = course.forward(s), n = course.normal(s, d);
+  const mtx = new THREE.Matrix4().lookAt(new THREE.Vector3(), f.clone().multiplyScalar(-1), n);
+  m.root.quaternion.setFromRotationMatrix(mtx);
+  m.root.up.copy(n);
+  // orient: model faces +z, lookAt makes -z face target -> we looked at -f so +z faces f
+  const st = { crouch: i === 2 ? 0.2 : 0.4, tuck: i === 1 ? 1 : 0, grab: i === 3 ? 1 : 0, land: 0, steer: i === 0 ? 0.5 : 0, t: 1 };
+  m.tilt.rotation.z = i === 0 ? -0.35 : 0;
+  m.pose(st);
+  skiers.push(m);
+}
+const lead = skiers[0].root.position;
+const f = course.forward(S);
+if (view === 'chase') { camera.position.copy(lead).addScaledVector(f, -7).add(new THREE.Vector3(0, 2.6, 0)); camera.lookAt(lead.clone().addScaledVector(f, 6).add(new THREE.Vector3(0, 0.5, 0))); }
+else if (view === 'close') { const r = course.right(S); camera.position.copy(lead).addScaledVector(f, 2.6).addScaledVector(r, 1.6).add(new THREE.Vector3(0, 1.3, 0)); camera.lookAt(lead.clone().add(new THREE.Vector3(0, 0.9, 0))); }
+else if (view === 'back') { const r = course.right(S); camera.position.copy(lead).addScaledVector(f, -2.4).addScaledVector(r, -1.2).add(new THREE.Vector3(0, 1.2, 0)); camera.lookAt(lead.clone().add(new THREE.Vector3(0, 0.8, 0))); }
+else if (view === 'overview') { const p = course.toWorld(S, 0); camera.position.copy(p).addScaledVector(f, -60).add(new THREE.Vector3(25, 40, 0)); camera.lookAt(p.clone().addScaledVector(f, 60)); }
+world.update(0.016, 1, lead, camera);
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+if (night) composer.addPass(new UnrealBloomPass(new THREE.Vector2(W, H), 0.7, 0.45, 0.97));
+composer.addPass(new OutputPass());
+composer.render();
+window.DONE = true;
+</script></body></html>

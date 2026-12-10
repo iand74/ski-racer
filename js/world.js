@@ -203,7 +203,7 @@ export class World {
     g.setIndex(idx); g.computeVertexNormals();
     const mat = withPools(new THREE.MeshStandardMaterial({ map: corduroyTexture(), vertexColors: true, roughness: 0.82, metalness: 0 }));
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true;
-    this.group.add(mesh);
+    this.group.add(mesh); this.trackMesh = mesh;
 
     // blue dye lines along both edges + across every kicker lip
     const lineMat = new THREE.MeshBasicMaterial({ color: 0x1f5fd6, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2, fog: true });
@@ -246,6 +246,9 @@ export class World {
     const nr = near || C.nearest(x, z);
     const s = THREE.MathUtils.clamp(nr.s, 0, C.length);
     const w = C.widthAt(s) / 2 + 1.8;
+    // under the piste the hillside must stay well below the track surface (it used to sit at berm height
+    // and could poke up through the snow in front of the skiers)
+    if (Math.abs(nr.lat) < w) return Math.min(C.baseY(s), C.centerY(s)) + nr.lat * C.bankAt(s) - 2.5;
     const e = Math.max(0, Math.abs(nr.lat) - w);
     const side = Math.sign(nr.lat) || 1;
     const edgeY = C.baseY(s) + side * w * C.bankAt(s) + 3.0 * 0.35 * 3.0 - 0.3;
@@ -300,7 +303,7 @@ export class World {
     const tex = corduroyTexture(); tex.repeat.set(1, 1);
     const mat = withPools(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, map: null }));
     const mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true;
-    this.group.add(mesh);
+    this.group.add(mesh); this.terrainMesh = mesh;
     this.bounds = { minX, maxX, minZ, maxZ };
   }
 

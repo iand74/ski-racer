@@ -469,15 +469,24 @@ function updateCamera(dt, t) {
   if (!camState.init) { camState.yaw = yaw; camState.pos.copy(target); camState.init = true; }
   camState.yaw += (yaw - camState.yaw) * Math.min(1, dt * 3);
   const f = _f.set(Math.sin(camState.yaw), 0, Math.cos(camState.yaw));
-  const back = 5.3 + r.v * 0.05, up = 2.15 - r.tuck * 0.45 + (r.air ? 0.5 : 0);
+  const back = 5.4 + r.v * 0.05, up = 3.0 - r.tuck * 0.35 + (r.air ? 0.5 : 0);
   const want = new THREE.Vector3().copy(target).addScaledVector(f, -back); want.y += up;
-  // keep the camera above the snow and the berms
-  const cs = Math.max(0, r.s - back);
-  want.y = Math.max(want.y, C.surfaceY(cs, r.d * 0.8) + 1.3);
   camState.pos.lerp(want, Math.min(1, dt * 6));
-  const look = new THREE.Vector3().copy(target).addScaledVector(f, 7); look.y += 0.7;
+  // never below the snow, and keep a clear line of sight over rollers, kicker crests and berms
+  const cs = Math.max(0, r.s - back), cd = r.d * 0.85;
+  camState.pos.y = Math.max(camState.pos.y, C.surfaceY(cs, cd) + 1.6);
+  const headY = target.y + 1.1;
+  let lift = 0;
+  for (let i = 1; i < 10; i++) {
+    const k = i / 10, si = cs + (r.s - cs) * k, di = cd + (r.d - cd) * k;
+    const lineY = camState.pos.y + lift + (headY - camState.pos.y - lift) * k;
+    const snowY = C.surfaceY(si, di) + 0.35;
+    if (snowY > lineY) lift = Math.max(lift, (snowY - lineY) / (1 - k));
+  }
+  camState.lift = THREE.MathUtils.lerp(camState.lift || 0, lift, Math.min(1, dt * (lift > (camState.lift || 0) ? 20 : 3)));
+  const look = new THREE.Vector3().copy(target).addScaledVector(f, 6.5); look.y += 0.4;
   camState.look.lerp(look, Math.min(1, dt * 8));
-  camera.position.copy(camState.pos);
+  camera.position.copy(camState.pos); camera.position.y += camState.lift;
   if (r.crash > 0) camera.position.y += Math.sin(t * 40) * 0.03;
   camera.lookAt(camState.look);
   world.update(dt, t, target, camera);
@@ -549,4 +558,4 @@ async function boot() {
 boot();
 
 // test hooks for headless screenshots
-window.__skx = { get race() { return race; }, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };
+window.__skx = { get race() { return race; }, models, updateCamera, placeModel, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };

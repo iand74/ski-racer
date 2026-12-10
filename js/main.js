@@ -178,7 +178,7 @@ function setupRace({ roster, night, startAt, clock, multiplayer, hostId }) {
   $('place-of').textContent = '/ ' + racers.length;
   $('style-n').textContent = '0'; $('combo').textContent = '';
   $('hint').style.opacity = 1; hintHidden = false;
-  show('hud'); mode = 'race';
+  show('hud'); mode = 'race'; window.__skxRacing = true;
   camState.init = false;
 }
 
@@ -400,7 +400,7 @@ function endRace() {
   $('res-title').textContent = place === 1 ? '🏆 You won the heat!' : `You finished ${ordinal(place)} of ${st.length}`;
   $('btn-again').classList.toggle('hidden', race.multiplayer && !net.isHost);
   $('btn-again').textContent = race.multiplayer ? 'Race again (everyone)' : 'Race again';
-  show('results'); mode = 'results';
+  show('results'); mode = 'results'; window.__skxRacing = false;
   if (race.multiplayer && net.isHost) { net.updateRoom({ state: 'lobby' }); }
 }
 function again() {
@@ -409,7 +409,7 @@ function again() {
 }
 function toMenu() {
   if (race && race.multiplayer) { if (net.isHost) net.send('bye', {}); net.leave(); }
-  race = null; mode = 'menu';
+  race = null; mode = 'menu'; window.__skxRacing = false;
   for (const m of models.values()) scene.remove(m.root);
   models.clear();
   buildWorld(settings.time === 'night'); menuSkier();
@@ -516,6 +516,19 @@ function frame() {
   if (bloom.enabled) composer.render(); else renderer.render(scene, camera);
 }
 
+// ------------------------------------------------------------------ version check
+// version.json is fetched fresh on every load (bypassing all caches) and shown on the menu;
+// players get a note when the game has been updated since they last played.
+async function checkVersion() {
+  try {
+    const v = await (await fetch('version.json', { cache: 'no-store' })).json();
+    $('version').textContent = `Version ${v.version}`;
+    const last = localStorage.getItem('skx-version');
+    if (last && last !== v.version) toast(`Updated to version ${v.version}`, 3500);
+    localStorage.setItem('skx-version', v.version);
+  } catch { /* offline: the cached game still runs */ }
+}
+
 // ------------------------------------------------------------------ boot
 async function boot() {
   const msg = $('loading-msg');
@@ -528,6 +541,7 @@ async function boot() {
     renderer.setAnimationLoop(frame);
     $('loading').style.opacity = 0; setTimeout(() => $('loading').remove(), 600);
     show('menu');
+    checkVersion();
   } catch (e) {
     console.error(e); msg.textContent = 'Could not start: ' + e.message;
   }

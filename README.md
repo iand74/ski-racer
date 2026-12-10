@@ -26,6 +26,14 @@ GitHub Pages is static, so there's no game server. Games are found and relayed t
 * If a game doesn't appear (for example one phone is on mobile data), open *Use a room code* and have everyone type the same word.
 * Each player simulates their own skier and sends 15 updates a second. The host also runs the CPUs. Start times are synchronised to the host's clock.
 
+## Updates
+
+Every time the game opens it checks GitHub Pages for a newer version (`sw.js`: a service worker that revalidates each
+file with the server, which costs only a quick "not modified" when nothing changed). New code is picked up on that
+same load, and a race in progress is never interrupted. After one visit the game also opens offline, from the cache.
+The menu shows the version from `version.json`. Bump it with `tools/bump-version.sh 1.2.0` when you release, and
+players will see *"Updated to version 1.2.0"*.
+
 ## Tech
 
 * three.js r187 (vendored in `vendor/three`, ES modules + import map, no build step)

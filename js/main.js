@@ -467,9 +467,14 @@ function placeModel(r, m, t, dt) {
   _qs.setFromAxisAngle(AY, r.spin);
   _qf.setFromAxisAngle(AX, -r.flip);
   const crashRoll = r.crash > 0 ? Math.sin(Math.min(1, (1.6 - r.crash) * 2) * Math.PI * 0.5) * 1.35 : 0;
+  // edge angle rolls the whole skier about the skis; tricks spin/flip about the hips
   _ql.setFromAxisAngle(AZ, r.lean + crashRoll * (r.d > 0 ? -1 : 1));
-  m.tilt.quaternion.copy(_qs).multiply(_qf).multiply(_ql);
-  m.pose({ crouch: r.crouch, tuck: r.tuck, grab: r.grab, land: r.land, crash: r.crash > 0 ? 1 : 0, steer: r.input.steer || r.psi / 0.55, t });
+  m.leanG.quaternion.copy(_ql);
+  m.tilt.quaternion.copy(_qs).multiply(_qf);
+  const onSnow = !r.air && r.crash <= 0;
+  m.pose({ crouch: r.crouch, tuck: r.tuck, grab: r.grab, land: r.land, crash: r.crash > 0 ? 1 : 0,
+    steer: r.input.steer || r.psi / 0.55, lean: onSnow ? r.lean : 0, absorb: r.absorb || 0,
+    twist: onSnow ? r.psi * 0.75 : 0, plant: r.plant || 0, t });
   // spray from the skis when carving hard or landing
   if (!r.air && r.v > 6 && (r.edge > 0.35 || r.land > 0.3)) {
     const n = Math.round((r.edge + r.land) * 3 * (settings.quality === 'high' ? 1 : 0.5));
@@ -607,4 +612,4 @@ async function boot() {
 boot();
 
 // test hooks for headless screenshots
-window.__skx = { get netId() { return net.id; }, get race() { return race; }, models, updateCamera, placeModel, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };
+window.__skx = { scene, get netId() { return net.id; }, get race() { return race; }, models, updateCamera, placeModel, startSolo, setupRace, course, get world() { return world; }, settings, camera, renderer, frame };

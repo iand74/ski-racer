@@ -263,10 +263,11 @@ const tmpV = new THREE.Vector3(), tmpV2 = new THREE.Vector3(), tmpQ = new THREE.
 export class SkierModel {
   constructor(colors, number = 1) {
     this.root = new THREE.Group();          // placed on the track by the racer
-    this.tilt = new THREE.Group();          // lean / trick rotations, pivoting about the hips
+    this.leanG = new THREE.Group();         // edge angle: rolls about the skis on the snow
+    this.tilt = new THREE.Group();          // trick rotations, pivoting about the hips
     this.tilt.position.y = 0.9;
     this.inner = new THREE.Group(); this.inner.position.y = -0.9;
-    this.root.add(this.tilt); this.tilt.add(this.inner);
+    this.root.add(this.leanG); this.leanG.add(this.tilt); this.tilt.add(this.inner);
     const model = SkeletonUtils.clone(TEMPLATE.scene);
     this.model = model;
     this.inner.add(model);
@@ -421,6 +422,16 @@ export class SkierModel {
     b.updateMatrixWorld(true);
   }
 
+  // rotate a bone about a world axis (used for the upper-body counter-rotation)
+  twistBone(name, axisW, angle) {
+    const b = this.bones[name];
+    b.getWorldQuaternion(tmpQ2);
+    tmpQ2.premultiply(tmpQ.setFromAxisAngle(axisW, angle));
+    const pq = b.parent.getWorldQuaternion(new THREE.Quaternion()).invert();
+    b.quaternion.copy(pq.multiply(tmpQ2));
+    b.updateMatrixWorld(true);
+  }
+
   /**
    * Pose the skier. All directions are given in the skier's local frame
    * (F = +z forward, U = +y up, L = +x left) and converted to world.
@@ -436,25 +447,37 @@ export class SkierModel {
     const tuck = st.tuck, grab = st.grab, crash = st.crash || 0;
     const sw = Math.sin(st.t * 2.2) * 0.04 * (1 - tuck);
 
-    // Spine: lean forward
-    const fb = 0.32 + 0.55 * tuck + 0.15 * crouch + 0.2 * grab;
-    const spineDir = W(-st.steer * 0.08, Math.cos(fb), Math.sin(fb));
+    const lean = st.lean || 0, absorb = st.absorb || 0, twist = st.twist || 0;
+    const edge = Math.min(1, Math.abs(lean) / 0.6), inSide = lean > 0 ? -1 : 1;   // inside of the turn: -1 right, +1 left
+    // Spine: forward flex, plus angulation: the legs tip onto the edges while the upper body
+    // stays closer to upright (counter the roll by ~60%)
+    const fb = 0.32 + 0.55 * tuck + 0.15 * crouch + 0.2 * grab + Math.max(0, absorb) * 0.18;
+    const ang = Math.sin(lean) * 0.62 * (1 - tuck * 0.4);
+    const spineDir = W(ang * 0.8, Math.cos(fb), Math.sin(fb));
     this.aim('Spine', 'Spine1', spineDir);
-    this.aim('Spine1', 'Spine2', spineDir);
-    this.aim('Spine2', 'Neck', W(-st.steer * 0.05, Math.cos(fb * 0.9), Math.sin(fb * 0.9)));
+    this.aim('Spine1', 'Spine2', W(ang, Math.cos(fb), Math.sin(fb)));
+    this.aim('Spine2', 'Neck', W(ang * 1.1, Math.cos(fb * 0.9), Math.sin(fb * 0.9)));
+    // counter-rotation: upper body keeps facing down the course while the skis turn underneath
+    const upAx = W(0, 1, 0);
+    if (Math.abs(twist) > 1e-3) { this.twistBone('Spine1', upAx, twist * 0.45); this.twistBone('Spine2', upAx, twist * 0.45); }
+    const Wt = (x, y, z) => W(x, y, z).applyAxisAngle(upAx, twist * 0.9);
+    const Wa = (x, y, z) => W(x + ang * 0.5, y, z).applyAxisAngle(upAx, twist * 0.75);   // arms follow the torso
     // Head: keep eyes on the track ahead
     const hb = Math.max(0, fb - 0.55);
-    this.aim('Neck', 'Head', W(0, Math.cos(hb * 0.5), Math.sin(hb * 0.5)));
-    this.aim('Head', 'HeadTop_End', W(0, 1, -0.05 + hb * 0.2));
+    this.aim('Neck', 'Head', Wt(ang * 0.6, Math.cos(hb * 0.5), Math.sin(hb * 0.5)));
+    this.aim('Head', 'HeadTop_End', Wt(Math.sin(lean) * 0.9, 1, -0.05 + hb * 0.2));   // head level with the horizon
 
     // Legs: thigh forward-down, shin down-back, ankle flexed
-    const k = 0.55 + 0.7 * crouch + 0.5 * grab;
-    const b = 0.42 + 0.42 * crouch + 0.2 * grab;
+    // legs soak up the terrain: compressions bend the knees, crests let them extend
+    const flex = THREE.MathUtils.clamp(crouch + absorb * 0.55, 0.02, 1.2);
+    const k = 0.55 + 0.7 * flex + 0.5 * grab;
+    const b = 0.42 + 0.42 * flex + 0.2 * grab;
     for (const [side, s] of [['Left', 1], ['Right', -1]]) {
-      const spread = 0.07 + 0.03 * crouch;
-      const lift = st.steer * s * 0.08;           // inside leg a touch more bent
+      const spread = 0.07 + 0.03 * crouch + edge * 0.03;
+      // on edge the inside leg folds up and the outside leg stays long, so both skis stay on the snow
+      const lift = (s === inSide ? 0.5 : -0.14) * edge;
       this.aim(side + 'UpLeg', side + 'Leg', W(s * spread, -Math.cos(k + lift), Math.sin(k + lift)));
-      this.aim(side + 'Leg', side + 'Foot', W(s * 0.02, -Math.cos(b + lift * 0.6), -Math.sin(b + lift * 0.6)));
+      this.aim(side + 'Leg', side + 'Foot', W(s * 0.02 + (s === inSide ? s * 0.06 * edge : 0), -Math.cos(b + lift * 0.6), -Math.sin(b + lift * 0.6)));
       this.aim(side + 'Foot', side + 'ToeBase', W(0, this.footDirRest.y, Math.hypot(this.footDirRest.z, this.footDirRest.x)));
       this.aim(side + 'ToeBase', side + 'Toe_End', W(0, 0, 1));
     }
@@ -467,9 +490,12 @@ export class SkierModel {
       } else if (crash > 0.01) {
         up = W(s * 0.9, 0.4, 0.2); fore = W(s * 0.9, 0.6, 0.1);
       } else {
-        const tk = tuck;
-        up = W(s * (0.42 - 0.28 * tk), -0.55 + 0.22 * tk, 0.62 + 0.3 * tk + sw * s);
-        fore = W(s * (0.02 - 0.14 * tk), 0.05 + 0.3 * tk, 0.95);
+        const tk = tuck, inside = s === inSide ? edge : 0, outside = s !== inSide ? edge : 0;
+        const plant = (st.plant || 0) * (s === inSide ? 1 : 0);
+        // quiet hands: both in front, the inside hand a little lower and further forward, ready to plant
+        up = Wa(s * (0.4 - 0.26 * tk + outside * 0.04), -0.56 + 0.22 * tk - inside * 0.1 + absorb * 0.08,
+                0.64 + 0.3 * tk + sw * s + inside * 0.16 + plant * 0.22);
+        fore = Wa(s * (0.0 - 0.14 * tk) - s * outside * 0.08, 0.05 + 0.3 * tk - inside * 0.18 - plant * 0.3, 0.95);
       }
       this.aim(side + 'Arm', side + 'ForeArm', up);
       this.aim(side + 'ForeArm', side + 'Hand', fore);
@@ -487,8 +513,13 @@ export class SkierModel {
       const fist = hand.lerp(mid, 0.6);
       this.model.worldToLocal(fist);
       pole.position.copy(fist);
-      const dirL = new THREE.Vector3(s * 0.12, -0.75 + 0.6 * tuck, -0.6 - 0.4 * tuck).normalize();
-      // local direction in model space (model is unrotated in tilt)
+      // planted pole swings forward to touch the snow beside the inside ski at turn initiation
+      const pl = (st.plant || 0) * (s === inSide ? 1 : 0);
+      // direction relative to the snow (the skier's un-leaned frame), so poles trail behind instead of
+      // sticking out sideways when the body is rolled onto its edges
+      const dirR = new THREE.Vector3(s * 0.1, -0.75 + 0.6 * tuck, -0.6 - 0.4 * tuck).lerp(new THREE.Vector3(s * 0.22, -0.95, 0.35), pl).normalize();
+      const dirW = dirR.applyQuaternion(this.root.getWorldQuaternion(tmpQ));
+      const dirL = dirW.applyQuaternion(this.model.getWorldQuaternion(tmpQ2).invert()).normalize();
       pole.quaternion.setFromUnitVectors(new THREE.Vector3(0, -1, 0), dirL);
     }
 

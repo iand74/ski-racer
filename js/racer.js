@@ -80,6 +80,12 @@ export class Racer {
     this.bumpCooldown = Math.max(0, this.bumpCooldown - dt);
     this.trickTimer = Math.max(0, this.trickTimer - dt);
     this.land = Math.max(0, this.land - dt * 2.5);
+    this.absorb = THREE.MathUtils.lerp(this.absorb || 0, this.air ? -0.1 : (this._absTarget || 0), Math.min(1, dt * 7));
+    // pole plant at each edge change (when the carve direction flips)
+    const dir = Math.abs(this.psi) > 0.12 ? Math.sign(this.psi) : 0;
+    if (dir && dir !== this._lastDir && !this.air) this.plant = 1;
+    if (dir) this._lastDir = dir;
+    this.plant = Math.max(0, (this.plant || 0) - dt * 2.2);
 
     // crash recovery
     if (this.crash > 0) {
@@ -145,7 +151,12 @@ export class Racer {
         this.events.push('takeoff');
       } else {
         this.y = ys;
-        this.vy = (ys - prevY) / dt;
+        const vyNew = (ys - prevY) / dt;
+        // vertical acceleration of the ground under the skis: + = compression (dip, bottom of a roller),
+        // - = crest. Drives the leg absorption in the pose.
+        const aV = (vyNew - this.vy) / dt;
+        this._absTarget = THREE.MathUtils.lerp(this._absTarget || 0, THREE.MathUtils.clamp(aV / 14, -0.8, 1), Math.min(1, dt * 12));
+        this.vy = vyNew;
       }
     } else {
       // ---------------------------------------------------------------- air
@@ -264,11 +275,11 @@ export class Racer {
   snapshot() {
     return { i: this.id, s: +this.s.toFixed(2), d: +this.d.toFixed(2), y: +this.y.toFixed(2), v: +this.v.toFixed(2),
       p: +this.psi.toFixed(3), l: +this.lean.toFixed(2), a: this.air ? 1 : 0, c: +this.crouch.toFixed(2), k: +this.tuck.toFixed(2),
-      g: +this.grab.toFixed(2), sp: +this.spin.toFixed(2), fl: +this.flip.toFixed(2), x: +this.crash.toFixed(2), f: this.finishTime };
+      g: +this.grab.toFixed(2), ab: +(this.absorb || 0).toFixed(2), pl: +(this.plant || 0).toFixed(2), sp: +this.spin.toFixed(2), fl: +this.flip.toFixed(2), x: +this.crash.toFixed(2), f: this.finishTime };
   }
   applySnapshot(o) {
     this.s = o.s; this.d = o.d; this.y = o.y; this.v = o.v; this.psi = o.p; this.lean = o.l; this.air = !!o.a;
-    this.crouch = o.c; this.tuck = o.k; this.grab = o.g; this.spin = o.sp; this.flip = o.fl; this.crash = o.x;
+    this.crouch = o.c; this.tuck = o.k; this.grab = o.g; this.absorb = o.ab || 0; this.plant = o.pl || 0; this.spin = o.sp; this.flip = o.fl; this.crash = o.x;
     if (o.f != null && !this.finished) { this.finished = true; this.finishTime = o.f; }
   }
 }

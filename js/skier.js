@@ -461,7 +461,11 @@ export class SkierModel {
     const upAx = W(0, 1, 0);
     if (Math.abs(twist) > 1e-3) { this.twistBone('Spine1', upAx, twist * 0.45); this.twistBone('Spine2', upAx, twist * 0.45); }
     const Wt = (x, y, z) => W(x, y, z).applyAxisAngle(upAx, twist * 0.9);
-    const Wa = (x, y, z) => W(x + ang * 0.5, y, z).applyAxisAngle(upAx, twist * 0.75);   // arms follow the torso
+    // arms are placed in the upper body's frame: un-roll the edge angle by the same amount the spine
+    // counters it, then follow the counter-rotation, so hands stay level in front instead of the
+    // outside arm swinging up behind the body
+    const fwdAx = W(0, 0, 1), counter = -lean * 0.62 * (1 - tuck * 0.4);
+    const Wa = (x, y, z) => W(x, y, z).applyAxisAngle(fwdAx, counter).applyAxisAngle(upAx, twist * 0.75);
     // Head: keep eyes on the track ahead
     const hb = Math.max(0, fb - 0.55);
     this.aim('Neck', 'Head', Wt(ang * 0.6, Math.cos(hb * 0.5), Math.sin(hb * 0.5)));
@@ -493,9 +497,11 @@ export class SkierModel {
         const tk = tuck, inside = s === inSide ? edge : 0, outside = s !== inSide ? edge : 0;
         const plant = (st.plant || 0) * (s === inSide ? 1 : 0);
         // quiet hands: both in front, the inside hand a little lower and further forward, ready to plant
-        up = Wa(s * (0.4 - 0.26 * tk + outside * 0.04), -0.56 + 0.22 * tk - inside * 0.1 + absorb * 0.08,
-                0.64 + 0.3 * tk + sw * s + inside * 0.16 + plant * 0.22);
-        fore = Wa(s * (0.0 - 0.14 * tk) - s * outside * 0.08, 0.05 + 0.3 * tk - inside * 0.18 - plant * 0.3, 0.95);
+        // upper arm hangs down-forward-out from the shoulder, forearm reaches forward and slightly down:
+        // hands about waist height, a hand-width outside the hips
+        up = Wa(s * (0.36 - 0.22 * tk), -0.76 + 0.4 * tk - inside * 0.06 + absorb * 0.06,
+                0.5 + 0.38 * tk + sw * s + inside * 0.14 + plant * 0.2);
+        fore = Wa(s * (0.14 - 0.24 * tk), -0.2 + 0.4 * tk - inside * 0.12 - plant * 0.3, 0.95);
       }
       this.aim(side + 'Arm', side + 'ForeArm', up);
       this.aim(side + 'ForeArm', side + 'Hand', fore);
